@@ -918,8 +918,8 @@ function initListeners() {
   el('fetchMetaBtn').addEventListener('click',async()=>{
     const btn=el('fetchMetaBtn');btn.disabled=true;
     const generation=editorGeneration;
-    const url=normaliseUrl(el('urlInput').value);
     try {
+      const url=normaliseUrl(el('urlInput').value);
       const result=await fetchSiteMetadata(url);
       if(generation!==editorGeneration || !editing || normaliseUrl(el('urlInput').value)!==url)return;
       if(result.title)el('titleInput').value=result.title;
