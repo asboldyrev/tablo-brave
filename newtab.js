@@ -71,7 +71,7 @@ function favUrl(url) {
 }
 function siteVisual(node, mini=false) {
   const meta=appearance[node.id]||{};
-  const mode=meta.display||settings.display;
+  const mode=meta.iconDisabled?'title':(meta.display||settings.display);
   const label=esc(node.title||safeDomain(node.url));
   const src=meta.iconData||meta.iconUrl||favUrl(node.url);
   const image=`<span class="site-icon"><img draggable="false" loading="lazy" src="${esc(src)}" alt="" /><span class="fallback-letter">${esc((node.title||'?').slice(0,1).toUpperCase())}</span></span>`;
@@ -122,6 +122,7 @@ let nodeMap = new Map();
 let rootNode = null;
 let folderPath = [];
 let editingMeta={};
+let editorGeneration=0;
 let editing = null; // {mode:'create'|'edit'|'move', type:'site'|'folder', nodeId}
 let contextId = null;
 let draggedId = null;
@@ -233,6 +234,18 @@ function pickThemeColor(doc) {
   return options.find(color=>!['#ffffff','#000000'].includes(color.toLowerCase()))||options[0]
     ||parseColor(doc.querySelector('meta[name="msapplication-TileColor" i]')?.content);
 }
+function updateEditorIconPreview() {
+  const button=el('removeIconBtn');
+  const removed=Boolean(editingMeta.iconDisabled);
+  button.textContent=removed?'Восстановить иконку':'Убрать иконку';
+  button.setAttribute('aria-pressed',String(removed));
+  if(removed){previewIcon(null);el('iconPreview').textContent='Без иконки';return;}
+  const node=editing?.nodeId?nodeMap.get(editing.nodeId):null;
+  const previous=editing?.nodeId?appearance[editing.nodeId]||{}:{};
+  const source=editingMeta.iconData||editingMeta.iconUrl||previous.iconData||previous.iconUrl;
+  const url=el('urlInput').value.trim()||node?.url;
+  previewIcon(source||(url?favUrl(url):null));
+}
 function previewIcon(src) {
   const holder=el('iconPreview');
   if(!holder)return;
@@ -258,12 +271,19 @@ function effectiveMetadataFor(url) {
   }catch{return null;}
 }
 async function fillFromKnownMetadata(url) {
+  const generation=editorGeneration;
+  const stillCurrent=()=>{
+    if(editing?.type!=='site' || generation!==editorGeneration)return false;
+    try{return normaliseUrl(el('urlInput').value.trim())===url;}catch{return false;}
+  };
+  if(!stillCurrent())return;
   const found=effectiveMetadataFor(url);
   if(found){
+    if(!stillCurrent())return;
     if(found.title && !el('titleInput').value.trim())el('titleInput').value=found.title;
     if(validHex(found.color))el('tileColorInput').value=found.color;
     editingMeta={...editingMeta,...found};
-    previewIcon(found.iconData||found.iconUrl||favUrl(url));
+    updateEditorIconPreview();
     return;
   }
   // Open tab data is available with tabs permission, but HTML/theme-color is not.
@@ -273,9 +293,9 @@ async function fillFromKnownMetadata(url) {
     const matching=tabs.find(t=>t.url===url)||tabs.find(t=>{
       try{return new URL(t.url).hostname===target.hostname;}catch{return false;}
     });
-    if(matching){
+    if(matching && stillCurrent()){
       if(matching.title&&!el('titleInput').value.trim())el('titleInput').value=matching.title;
-      if(matching.favIconUrl){editingMeta.iconUrl=matching.favIconUrl;previewIcon(matching.favIconUrl);}
+      if(matching.favIconUrl){editingMeta.iconUrl=matching.favIconUrl;updateEditorIconPreview();}
     }
   }catch{/* no available tab data */}
 }
@@ -646,6 +666,9 @@ function openEditor(mode, type, nodeId = null) {
   closeContext();
   const node = nodeId ? nodeMap.get(nodeId) : null;
   if (nodeId && !node) return;
+  editorGeneration++;
+  el('editorForm').reset();
+  editingMeta={iconDisabled:Boolean(mode==='edit' && appearance[nodeId]?.iconDisabled)};
   editing = {mode, type, nodeId};
   const label = type === 'folder' ? 'папку' : 'сайт';
   const title = mode === 'create' ? `Добавить ${label}` : mode === 'move' ? `Переместить ${label}` : `Изменить ${label}`;
@@ -656,11 +679,9 @@ function openEditor(mode, type, nodeId = null) {
   el('siteAppearance').hidden = type === 'folder' || mode === 'move';
   el('tileColorInput').value = validHex(appearance[nodeId]?.color) ? appearance[nodeId].color : defaultColor;
   el('colorSourceInput').value=appearance[nodeId]?.colorSource || settings.colorSource || 'site';
-  editingMeta={};
-  previewIcon(node?.url?(appearance[nodeId]?.iconData||appearance[nodeId]?.iconUrl||favUrl(node.url)):null);
-  if(mode==='create'&&type==='site'&&el('urlInput').value.trim())void fillFromKnownMetadata(el('urlInput').value.trim());
   el('titleInput').value = node?.title || '';
   el('urlInput').value = node?.url || '';
+  updateEditorIconPreview();
   el('urlInput').required = type === 'site' && mode !== 'move';
   el('titleInput').required = mode !== 'move';
   const selection = mode === 'create' ? currentFolderId() : node.parentId;
@@ -674,7 +695,11 @@ function openEditor(mode, type, nodeId = null) {
   setTimeout(() => { (mode === 'move' ? el('parentSelect') : type==='site' && mode==='create' ? el('urlInput') : el('titleInput')).focus(); }, 0);
 }
 function closeEditor() {
+  editorGeneration++;
   editing = null;
+  editingMeta={};
+  el('editorForm').reset();
+  previewIcon(null);
   el('editorOverlay').hidden = true;
 }
 async function submitEditor(event) {
@@ -874,6 +899,11 @@ function initListeners() {
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshWeather();});
   setInterval(()=>{if(!document.hidden)void refreshWeather();},60*1000);
   el('colorSourceDefault').addEventListener('change',()=>void updateSettings('colorSource',el('colorSourceDefault').value));
+  el('removeIconBtn').addEventListener('click',()=>{
+    if(!editing || editing.type!=='site')return;
+    editingMeta.iconDisabled=!Boolean(editingMeta.iconDisabled);
+    updateEditorIconPreview();
+  });
   el('colorSourceInput').addEventListener('change',()=>{const c=editingMeta[el('colorSourceInput').value==='generated'?'generatedColor':'themeColor'];if(validHex(c))el('tileColorInput').value=c;});
   el('rootFolderSelect').addEventListener('change',async()=>{const selected=el('rootFolderSelect').value;const [folder]=await chrome.bookmarks.get(selected);if(folder.url)return;rootId=selected;folderPath=[];await chrome.storage.local.set({rootFolderId:selected});await refreshTree();showToast('Папка Табло изменена');});
   for(const [id,key,prop] of [['tileSizeSelect','tileSize','value'],['displaySelect','display','value'],['backgroundSelect','background','value'],['shadeRange','shade','value'],['clockToggle','clock','checked'],['searchToggle','search','checked']]) {
@@ -887,13 +917,16 @@ function initListeners() {
   });
   el('fetchMetaBtn').addEventListener('click',async()=>{
     const btn=el('fetchMetaBtn');btn.disabled=true;
+    const generation=editorGeneration;
     try {
-      const result=await fetchSiteMetadata(normaliseUrl(el('urlInput').value));
+      const url=normaliseUrl(el('urlInput').value);
+      const result=await fetchSiteMetadata(url);
+      if(generation!==editorGeneration || !editing || normaliseUrl(el('urlInput').value)!==url)return;
       if(result.title)el('titleInput').value=result.title;
       const chosen=el('colorSourceInput').value==='generated' ? result.generatedColor : result.themeColor;
       if(validHex(chosen||result.color))el('tileColorInput').value=chosen||result.color;
-      editingMeta={iconData:result.iconData,iconUrl:result.iconUrl,themeColor:result.themeColor,generatedColor:result.generatedColor};
-      previewIcon(result.iconData||result.iconUrl||favUrl(el('urlInput').value));
+      editingMeta={...editingMeta,iconData:result.iconData,iconUrl:result.iconUrl,themeColor:result.themeColor,generatedColor:result.generatedColor};
+      updateEditorIconPreview();
       showToast('Данные сайта получены');
     } catch(error){showToast('Не удалось загрузить данные: '+error.message);}
     finally {btn.disabled=false;}
@@ -918,7 +951,16 @@ function initListeners() {
   });
   el('urlInput').addEventListener('change',()=>{
     if(!editing||editing.type!=='site')return;
-    try{void fillFromKnownMetadata(normaliseUrl(el('urlInput').value));}catch{}
+    editorGeneration++;
+    const raw=el('urlInput').value.trim();
+    if(editing.mode==='create'){
+      editingMeta={iconDisabled:Boolean(editingMeta.iconDisabled)};
+      el('tileColorInput').value=defaultColor;
+      if(!raw)el('titleInput').value='';
+    }
+    updateEditorIconPreview();
+    if(!raw)return;
+    try{void fillFromKnownMetadata(normaliseUrl(raw));}catch{}
   });
   el('contextMenu').addEventListener('click', (event) => {
     const button = event.target.closest('[data-menu-action]');
