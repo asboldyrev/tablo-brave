@@ -527,3 +527,92 @@ body[data-size="small"] .tile.is-site > .tile-main .site-visual.mode-title .site
 body[data-size="large"] .tile.is-site > .tile-main .site-visual.mode-title .site-label { font-size: 23px; }
 .icon-preview-controls {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end;}
 .remove-icon-btn {font-size:12px;padding:8px 11px;white-space:nowrap;}
+
+/* v0.6.7 — background sources, swatches and inline Unsplash configuration. */
+.background-subpanel {
+  margin: 8px 0 15px;
+  padding: 12px;
+  border: 1px solid #e6e3ec;
+  background: #f7f6f9;
+  border-radius: 12px;
+}
+.background-subtitle {
+  display:block;
+  font-size:12px;
+  font-weight:650;
+  color:#464350;
+  margin-bottom:9px;
+}
+.background-palette {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:7px;
+}
+.background-swatch {
+  aspect-ratio:1/1;
+  border:2px solid rgba(0,0,0,.06);
+  outline:none;
+  padding:0;
+  border-radius:7px;
+  cursor:pointer;
+  transition:transform .12s,box-shadow .12s;
+}
+.background-swatch:hover {transform:scale(1.035);}
+.background-swatch.selected {
+  border-color:#fff;
+  box-shadow:0 0 0 2px #6257c8;
+}
+#unsplashKeyInput {
+  width:100%;
+  min-width:0;
+  border:1px solid #dcd9e4;
+  color:#27232f;
+  border-radius:9px;
+  background:#fff;
+  font:inherit;
+  font-size:12px;
+  padding:10px;
+}
+#unsplashPanel .settings-note {margin:8px 0;overflow-wrap:anywhere;}
+#unsplashPanel .settings-note a {color:#465fd2;}
+.unsplash-controls {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.unsplash-controls .btn {padding:9px 10px;font-size:12px;}
+.wallpaper-attribution {
+  position:fixed;
+  left:16px;
+  bottom:14px;
+  z-index:5;
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  max-width:min(70vw,730px);
+  padding:7px 10px;
+  border-radius:8px;
+  color:#fff;
+  background:rgba(22,20,30,.55);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  pointer-events:auto;
+}
+.footer .wallpaper-attribution a {
+  position:static!important;
+  padding:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  backdrop-filter:none!important;
+  max-width:none!important;
+  color:#fff;
+  font-size:11px;
+  text-decoration:none;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.footer .wallpaper-attribution a:hover {text-decoration:underline;}
+.wallpaper-attribution:has(a:not([hidden])) {display:flex;}
+.wallpaper-attribution:has(#wallpaperCredit[hidden]) {display:none;}
+@media (max-width:620px){
+  .wallpaper-attribution {left:10px;bottom:10px;max-width:calc(100vw - 85px);}
+  .background-palette {grid-template-columns:repeat(5,minmax(0,1fr));}
+}
