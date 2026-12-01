@@ -616,3 +616,84 @@ body[data-size="large"] .tile.is-site > .tile-main .site-visual.mode-title .site
   .wallpaper-attribution {left:10px;bottom:10px;max-width:calc(100vw - 85px);}
   .background-palette {grid-template-columns:repeat(5,minmax(0,1fr));}
 }
+
+/* v0.6.8 — compact, navigable settings in three fixed tabs. */
+.settings-panel:not([hidden]) {
+  display:flex;
+  flex-direction:column;
+  width:min(415px,calc(100vw - 32px));
+  max-height:calc(100dvh - 92px);
+  overflow:hidden;
+  padding:0;
+}
+.settings-panel .settings-heading {
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:space-between;
+  padding:18px 18px 14px;
+  margin:0;
+}
+.settings-panel .settings-heading strong {font-size:16px;line-height:1.3;}
+.settings-tabs {
+  flex:0 0 auto;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:4px;
+  margin:0 14px 0;
+  padding:4px;
+  border-radius:12px;
+  background:#eeedf2;
+}
+.settings-tab {
+  font:inherit;
+  font-size:11.5px;
+  font-weight:650;
+  padding:10px 4px;
+  line-height:1.2;
+  min-width:0;
+  border:0;
+  border-radius:9px;
+  background:transparent;
+  color:#666471;
+  white-space:nowrap;
+  cursor:pointer;
+}
+.settings-tab:hover {color:#302c3f;background:rgba(255,255,255,.5);}
+.settings-tab.active, .settings-tab[aria-selected="true"] {
+  color:#272432;
+  background:#fff;
+  box-shadow:0 1px 5px #1f1b3218;
+}
+.settings-tab:focus-visible {outline:2px solid #6c61d2;outline-offset:-2px;}
+.settings-body {
+  flex:1 1 auto;
+  min-height:0;
+  overflow:auto;
+  padding:12px 18px 19px;
+  overscroll-behavior:contain;
+}
+.settings-section[hidden],.weather-settings[hidden] {display:none!important;}
+.settings-section-title {
+  color:#6b6876;
+  font-size:11px;
+  letter-spacing:.075em;
+  text-transform:uppercase;
+  font-weight:750;
+  margin:7px 0 15px;
+}
+.settings-section .setting {font-size:13px;}
+.settings-section .setting-folder {margin-top:5px;border-top:0;padding-top:0;}
+.settings-section .setting-folder select {margin-top:9px;}
+.settings-section .weather-settings {margin:9px 0 15px;}
+.settings-section .setting-all-sites {
+  border-top:1px solid #e8e5ee;
+  padding-top:16px;
+  margin-top:17px;
+}
+.settings-section #refreshCardDataBtn {margin-top:10px;}
+.settings-section .settings-note {font-size:11px;line-height:1.55;}
+@media (max-width:470px) {
+  .settings-panel:not([hidden]) {right:10px;bottom:65px;max-height:calc(100dvh - 85px);width:calc(100vw - 20px);}
+  .settings-tab {font-size:11px;padding:9px 2px;}
+}
