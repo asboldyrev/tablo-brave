@@ -36,7 +36,7 @@
       </div>
 
     </main>
-    <footer class="footer"><a id="wallpaperCredit" target="_blank" rel="noopener noreferrer"></a><button type="button" id="settingsBtn" class="settings-trigger" title="Настройки Табло" aria-label="Настройки Табло"></button></footer>
+    <footer class="footer"><span class="wallpaper-attribution"><a id="wallpaperCredit" target="_blank" rel="noopener noreferrer"></a><a id="wallpaperPhotographer" target="_blank" rel="noopener noreferrer" hidden></a></span><button type="button" id="settingsBtn" class="settings-trigger" title="Настройки Табло" aria-label="Настройки Табло"></button></footer>
   </div>
   <aside class="settings-panel" id="settingsPanel" hidden aria-label="Вид новой вкладки">
     <div class="settings-heading"><strong>Вид новой вкладки</strong><button type="button" id="settingsClose" aria-label="Закрыть"></button></div>
@@ -52,7 +52,19 @@
     <label class="setting"><span>Поисковая строка</span><input id="searchToggle" type="checkbox" checked /></label>
     <label class="setting"><span>Размер плиток</span><select id="tileSizeSelect"><option value="small">Маленький</option><option value="normal">Средний</option><option value="large">Большой</option></select></label>
     <label class="setting"><span>Вид сайтов</span><select id="displaySelect"><option value="both">Иконка и название</option><option value="icon">Только иконка</option><option value="title">Только название</option></select></label>
-    <label class="setting"><span>Фон</span><select id="backgroundSelect"><option value="bing">Bing: изображение дня</option><option value="plain">Однотонный</option></select></label>
+    <label class="setting"><span>Фон</span><select id="backgroundSelect"><option value="bing">Bing: изображение дня</option><option value="unsplash">Unsplash</option><option value="colors">Цвета</option></select></label>
+    <div id="backgroundColorsPanel" class="background-subpanel" hidden>
+      <div class="background-subtitle">Цвета и градиенты</div>
+      <div id="backgroundPalette" class="background-palette" role="group" aria-label="Выбрать цвет фона"></div>
+    </div>
+    <div id="unsplashPanel" class="background-subpanel" hidden>
+      <label class="background-subtitle" for="unsplashKeyInput">Unsplash Access Key</label>
+      <input id="unsplashKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Вставь Access Key" />
+      <p class="settings-note">Ключ: <a href="https://unsplash.com/developers" target="_blank" rel="noopener noreferrer">Unsplash Developers</a> → Your apps → New Application → Access Key. Secret Key вводить нельзя.</p>
+      <p class="settings-note" id="unsplashStatus" role="status" aria-live="polite">Введи ключ для проверки фотографии.</p>
+      <div class="unsplash-controls"><button type="button" class="btn btn-secondary" id="unsplashVerifyBtn">Проверить ключ</button><button type="button" class="btn btn-secondary" id="unsplashRefreshBtn" hidden>Обновить фото</button></div>
+      <p class="settings-note" id="unsplashRemaining" hidden></p>
+    </div>
     <label class="setting"><span>Затемнение фона</span><input id="shadeRange" type="range" min="0" max="80" step="5" /></label>
     <label class="setting setting-folder"><span>Папка закладок Табло</span><select id="rootFolderSelect" aria-label="Папка для Табло"></select></label>
     <label class="setting"><span>Цвет новых карточек</span><select id="colorSourceDefault"><option value="site">С сайта</option><option value="generated">Из иконки</option></select></label>
@@ -85,6 +97,7 @@
   </div>
   <div id="contextMenu" class="context-menu" role="menu" hidden>
     <button type="button" role="menuitem" data-menu-action="open" id="menuOpen"></button>
+    <button type="button" role="menuitem" data-menu-action="copy" id="menuCopy">Копировать ссылку</button>
     <button type="button" role="menuitem" data-menu-action="edit">Изменить</button>
     <button type="button" role="menuitem" data-menu-action="move">Переместить в...</button>
     <div class="menu-divider"></div>
