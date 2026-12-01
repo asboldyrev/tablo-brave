@@ -1,7 +1,8 @@
 'use strict';
 
 // Bookmarks remain the source of truth; visual settings and website metadata live in extension storage.
-const ROOT_NAME = 'Табло Brave';
+const ROOT_NAME = 'Табло';
+const LEGACY_ROOT_NAME = 'Табло Brave';
 const el = (id) => document.getElementById(id);
 
 const ICONS = {
@@ -323,7 +324,7 @@ function addUnsplashUtm(value){
   try{
     const url=new URL(value);
     if(url.protocol!=='https:' || !['unsplash.com','www.unsplash.com'].includes(url.hostname))return '';
-    url.searchParams.set('utm_source','tablo_brave');
+    url.searchParams.set('utm_source','tablo_extension');
     url.searchParams.set('utm_medium','referral');
     return url.href;
   }catch{return '';}
@@ -776,7 +777,8 @@ async function ensureRoot() {
     || tree.children?.find((n) => n.id !== '1' && !n.url)
     || tree.children?.find((n) => !n.url);
   if (!other) throw new Error('Не удалось найти папку для хранения закладок.');
-  const found = other.children?.find((n) => n.title === ROOT_NAME && !n.url);
+  // Reuse existing installations first; do not rename, move or duplicate their bookmarks.
+  const found = other.children?.find((n) => !n.url && (n.title === ROOT_NAME || n.title === LEGACY_ROOT_NAME));
   const root = found || await chrome.bookmarks.create({parentId: other.id, title: ROOT_NAME});
   await chrome.storage.local.set({rootFolderId: root.id});
   return root.id;
@@ -1368,7 +1370,7 @@ async function main() {
   observeGlassWidth();
   if (!globalThis.chrome?.bookmarks || !chrome.storage) {
     el('rootEmpty').hidden = false;
-    el('rootEmpty').querySelector('h2').textContent = 'Открой страницу через расширение Brave';
+    el('rootEmpty').querySelector('h2').textContent = 'Открой новую вкладку через расширение «Табло»';
     return;
   }
   try {
