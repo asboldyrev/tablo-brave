@@ -875,6 +875,7 @@ function openContext(id, anchor) {
   if (!node) return;
   contextId = id;
   el('menuOpen').textContent = node.url ? 'Открыть сайт' : 'Открыть папку';
+  el('menuCopy').hidden=!node.url;
   const menu = el('contextMenu');
   menu.hidden = false;
   const rect = anchor.getBoundingClientRect();
@@ -1130,8 +1131,16 @@ function initListeners() {
   el('addSiteBtn').addEventListener('click', addSite);
   el('firstSiteBtn').addEventListener('click', addSite);
   el('addFolderBtn').addEventListener('click', addFolder);
-  el('settingsBtn').addEventListener('click',(event)=>{event.stopPropagation();el('settingsPanel').hidden=!el('settingsPanel').hidden;});
-  el('settingsClose').addEventListener('click',()=>{el('settingsPanel').hidden=true;});
+  function hideSettings(){
+    el('settingsPanel').hidden=true;
+    discardPendingBackground();
+  }
+  el('settingsBtn').addEventListener('click',(event)=>{
+    event.stopPropagation();
+    if(el('settingsPanel').hidden)el('settingsPanel').hidden=false;
+    else hideSettings();
+  });
+  el('settingsClose').addEventListener('click',hideSettings);
   el('grantAllSitesBtn').addEventListener('click',()=>{
     // Must run in this direct user gesture, before any async operations.
     const button=el('grantAllSitesBtn');
@@ -1173,7 +1182,36 @@ function initListeners() {
     if(validHex(color))el('tileColorInput').value=color;
   });
   el('rootFolderSelect').addEventListener('change',async()=>{const selected=el('rootFolderSelect').value;const [folder]=await chrome.bookmarks.get(selected);if(folder.url)return;rootId=selected;folderPath=[];await chrome.storage.local.set({rootFolderId:selected});await refreshTree();showToast('Папка Табло изменена');});
-  for(const [id,key,prop] of [['tileSizeSelect','tileSize','value'],['displaySelect','display','value'],['backgroundSelect','background','value'],['shadeRange','shade','value'],['clockToggle','clock','checked'],['searchToggle','search','checked']]) {
+  el('backgroundSelect').addEventListener('change',()=>selectBackground(el('backgroundSelect').value));
+  el('backgroundPalette').addEventListener('click',event=>{
+    const button=event.target.closest('[data-palette-index]');
+    if(!button)return;
+    const index=Number(button.dataset.paletteIndex);
+    if(!Number.isInteger(index)||index<0||index>=COLOR_BACKGROUNDS.length)return;
+    void updateSettings('backgroundColor',index);
+  });
+  el('unsplashKeyInput').addEventListener('input',()=>{
+    clearTimeout(unsplashInputTimer);
+    const key=el('unsplashKeyInput').value.trim();
+    if(key.length<16){
+      el('unsplashStatus').textContent='Введи Access Key из приложения Unsplash (не Secret Key).';
+      return;
+    }
+    unsplashInputTimer=setTimeout(()=>{
+      if(pendingBackground==='unsplash'||settings.background==='unsplash')void activateUnsplash(key);
+    },900);
+  });
+  el('unsplashVerifyBtn').addEventListener('click',()=>{
+    clearTimeout(unsplashInputTimer);
+    const key=el('unsplashKeyInput').value.trim()||unsplashKey;
+    if(!key){el('unsplashStatus').textContent='Нужно указать Unsplash Access Key.';return;}
+    void activateUnsplash(key);
+  });
+  el('unsplashRefreshBtn').addEventListener('click',()=>{
+    if(settings.background!=='unsplash'||!unsplashKey)return;
+    void activateUnsplash(unsplashKey);
+  });
+  for(const [id,key,prop] of [['tileSizeSelect','tileSize','value'],['displaySelect','display','value'],['shadeRange','shade','value'],['clockToggle','clock','checked'],['searchToggle','search','checked']]) {
     el(id).addEventListener('change',()=>void updateSettings(key,key==='shade'?Number(el(id)[prop]):el(id)[prop]));
   }
   el('searchForm').addEventListener('submit',async(event)=>{
@@ -1240,13 +1278,18 @@ function initListeners() {
     if (!node) return;
     const action = button.dataset.menuAction;
     if (action === 'open') navigate(id);
+    else if (action === 'copy' && node.url) {
+      void navigator.clipboard.writeText(node.url)
+        .then(()=>showToast('Ссылка скопирована'))
+        .catch(()=>showToast('Не удалось скопировать ссылку'));
+    }
     else if (action === 'edit') openEditor('edit', node.url ? 'site' : 'folder', id);
     else if (action === 'move') openEditor('move', node.url ? 'site' : 'folder', id);
     else if (action === 'delete') void deleteNode(id);
   });
   document.addEventListener('pointerdown', (event) => {
     if (!el('addMenu').hidden && !event.target.closest('#addMenu') && !event.target.closest('.add-tile'))closeAddMenu();
-    if (!el('settingsPanel').hidden && !event.target.closest('#settingsPanel') && !event.target.closest('#settingsBtn')) el('settingsPanel').hidden=true;
+    if (!el('settingsPanel').hidden && !event.target.closest('#settingsPanel') && !event.target.closest('#settingsBtn')) {el('settingsPanel').hidden=true;discardPendingBackground();}
     if (!el('contextMenu').hidden && !event.target.closest('#contextMenu') && !event.target.closest('.tile-more')) closeContext();
   });
   document.addEventListener('keydown', (event) => {
@@ -1292,7 +1335,17 @@ async function main() {
     const stored=await chrome.storage.local.get({appearance:{},tabloSettings:{},weatherCache:null});
     weatherCache=stored.weatherCache;
     appearance=stored.appearance||{};settings={...settings,...stored.tabloSettings};
-    applySettings();void loadBingWallpaper();void refreshWeather();
+    if(settings.background==='plain')settings.background='colors';
+    const wallpaperState=await chrome.storage.local.get({unsplashAccessKey:'',unsplashWallpaper:null,unsplashRate:null});
+    unsplashKey=wallpaperState.unsplashAccessKey||'';
+    unsplashWallpaper=wallpaperState.unsplashWallpaper;
+    unsplashRate=wallpaperState.unsplashRate;
+    showUnsplashRate();
+    if(unsplashKey)el('unsplashKeyInput').placeholder='Ключ сохранён';
+    applySettings();
+    if(settings.background==='bing')void loadBingWallpaper();
+    else if(settings.background==='unsplash'&&unsplashWallpaper)displayWallpaper(unsplashWallpaper);
+    void refreshWeather();
     rootId = await ensureRoot(); await refreshTree();
   }
   catch (error) { showToast('Ошибка запуска: ' + error.message); }
