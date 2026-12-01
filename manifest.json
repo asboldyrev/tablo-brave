@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Табло для Brave",
   "description": "Крупные плитки и всплывающие папки на новой вкладке. Все сайты хранятся в обычных закладках.",
-  "version": "0.6.6",
+  "version": "0.6.7",
   "permissions": [
     "bookmarks",
     "storage",
@@ -14,7 +14,9 @@
     "https://www.bing.com/*",
     "https://bing.com/*",
     "https://api.open-meteo.com/*",
-    "https://geocoding-api.open-meteo.com/*"
+    "https://geocoding-api.open-meteo.com/*",
+    "https://api.unsplash.com/*",
+    "https://images.unsplash.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",
