@@ -56,6 +56,10 @@
     <label class="setting"><span>Затемнение фона</span><input id="shadeRange" type="range" min="0" max="80" step="5" /></label>
     <label class="setting setting-folder"><span>Папка закладок Табло</span><select id="rootFolderSelect" aria-label="Папка для Табло"></select></label>
     <label class="setting"><span>Цвет новых карточек</span><select id="colorSourceDefault"><option value="site">С сайта</option><option value="generated">Из иконки</option></select></label>
+    <div class="setting-all-sites">
+      <button type="button" class="btn btn-secondary" id="grantAllSitesBtn">Разрешить доступ ко всем сайтам</button>
+      <p class="settings-note" id="allSitesStatus">Однократное разрешение избавит от запросов для каждого сайта. Браузер попросит подтвердить широкий доступ.</p>
+    </div>
     <button type="button" class="btn btn-secondary" id="refreshCardDataBtn">Обновить иконки и цвета карточек</button>
     <div class="settings-note">Выбери существующую папку закладок для Табло. Переключение не перемещает и не удаляет закладки.</div>
   </aside>
