@@ -409,7 +409,10 @@ async function fetchSiteMetadata(url) {
     const theme=pickThemeColor(doc);
     const title=(doc.querySelector('meta[property="og:site_name"]')?.content||doc.querySelector('title')?.textContent||'').trim().slice(0,180);
     const icon=await loadSiteIcon(url,doc);
-    const generatedColor=await colorFromIcon(icon.iconData);
+    // Prefer downloaded, canvas-readable bytes. If icon hosting disallows
+    // fetching, try Chromium's own cached favicon service (favicon permission).
+    const generatedColor=await colorFromIcon(icon.iconData)
+      || await colorFromIcon(favUrl(url));
     const result={title,color:theme||generatedColor,themeColor:theme,generatedColor,...icon};
     localMetadata[parsed.href]=result;localMetadata[parsed.origin]=result;
     return result;
