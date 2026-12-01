@@ -362,8 +362,11 @@ async function colorFromIcon(iconData) {
 async function fetchSiteMetadata(url) {
   const parsed=new URL(url);
   if(!['https:','http:'].includes(parsed.protocol)) throw Error('Поддерживаются только HTTP(S)-сайты');
-  const origin=parsed.origin+'/*';
-  const granted=await chrome.permissions.contains({origins:[origin]}) || await chrome.permissions.request({origins:[origin]});
+  // Chromium permission match patterns identify scheme + host (not the port).
+  // Data lookup/cache elsewhere remains keyed by URL.origin, including the port.
+  const permissionPattern=`${parsed.protocol}//${parsed.hostname}/*`;
+  const granted=await chrome.permissions.contains({origins:[permissionPattern]}) ||
+    await chrome.permissions.request({origins:[permissionPattern]});
   if(!granted) throw Error('Разрешение не предоставлено');
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
   try {
