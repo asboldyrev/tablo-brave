@@ -137,7 +137,36 @@ let refreshTimer = null;
 let toastTimer = null;
 let tileSize = 'normal';
 let appearance = {};
-let settings = {tileSize:'normal', display:'both', background:'bing', shade:25, clock:true, search:true, colorSource:'site', weather:false, weatherPlace:null};
+let settings = {tileSize:'normal', display:'both', background:'bing', backgroundColor:0, shade:25, clock:true, search:true, colorSource:'site', weather:false, weatherPlace:null};
+const COLOR_BACKGROUNDS=[
+  'radial-gradient(circle at 54% 60%,#ffc9ca 0%,#ffe4df 34%,#fbe1fa 72%,#fcf5ff 100%)',
+  'linear-gradient(145deg,#50504e,#454543)',
+  'linear-gradient(180deg,#050505,#444444)',
+  'linear-gradient(140deg,#61556e,#514860)',
+  'linear-gradient(150deg,#535e64,#49545a)',
+  'linear-gradient(120deg,#304b45,#263f38)',
+  'linear-gradient(125deg,#08609e,#06518a)',
+  'linear-gradient(130deg,#675cc0,#554db0)',
+  'linear-gradient(130deg,#b6191c,#991014)',
+  'linear-gradient(140deg,#307b33,#25652b)',
+  'linear-gradient(125deg,#ffe57e,#ffda55)',
+  'linear-gradient(130deg,#f2d9f0,#eed0ea)',
+  'linear-gradient(135deg,#e1ddf3,#d6d4e9)',
+  'linear-gradient(125deg,#d9e7f2,#cbdce9)',
+  'linear-gradient(140deg,#dfeee0,#d4e5d7)',
+  'linear-gradient(135deg,#f3f3f3,#ececec)',
+  'linear-gradient(140deg,#080808,#000000)',
+  'linear-gradient(130deg,#181818,#101010)',
+  'linear-gradient(130deg,#3b3c40,#2b2d31)',
+  'radial-gradient(circle at 65% 35%,#3e2f5c,#211d37 66%,#15182b)',
+  'radial-gradient(circle at 40% 15%,#d1d6fa,#edf1ff 65%,#f7faff)'
+];
+let pendingBackground=null;
+let unsplashKey='';
+let unsplashRate=null;
+let unsplashWallpaper=null;
+let unsplashRequestSerial=0;
+let unsplashInputTimer=null;
 const defaultColor = '#ffffff';
 function validHex(value) { return /^#[0-9a-f]{6}$/i.test(value || ''); }
 function contrastText(hex) {
@@ -165,6 +194,19 @@ function observeGlassWidth() {
   window.addEventListener('resize',syncGlassWidth,{passive:true});
   requestAnimationFrame(syncGlassWidth);
 }
+function showPalette() {
+  const panel=el('backgroundPalette');
+  panel.innerHTML=COLOR_BACKGROUNDS.map((value,index)=>
+    '<button type="button" class="background-swatch'+(Number(settings.backgroundColor||0)===index?' selected':'')+'" data-palette-index="'+index+'" style="background:'+value+'" title="Цвет '+(index+1)+'" aria-label="Цвет '+(index+1)+'" aria-pressed="'+(Number(settings.backgroundColor||0)===index)+'"></button>'
+  ).join('');
+}
+function useColourWallpaper() {
+  const index=Math.max(0,Math.min(COLOR_BACKGROUNDS.length-1,Number(settings.backgroundColor)||0));
+  el('wallpaper').style.backgroundImage=COLOR_BACKGROUNDS[index];
+  el('wallpaper').style.backgroundColor='#565067';
+  el('wallpaperCredit').hidden=true;
+  el('wallpaperPhotographer').hidden=true;
+}
 function applySettings() {
   document.body.dataset.display=settings.display;
   if(rootNode) render();
@@ -174,7 +216,12 @@ function applySettings() {
   document.body.style.setProperty('--shade',String(settings.shade/100));
   el('tileSizeSelect').value=settings.tileSize;
   el('displaySelect').value=settings.display;
-  el('backgroundSelect').value=settings.background;
+  // Old "plain" mode now uses the local gradient palette.
+  const background=settings.background==='plain'?'colors':settings.background;
+  el('backgroundSelect').value=pendingBackground||background;
+  el('backgroundColorsPanel').hidden=background!=='colors' || !!pendingBackground;
+  el('unsplashPanel').hidden=!(background==='unsplash'||pendingBackground==='unsplash');
+  el('unsplashRefreshBtn').hidden=background!=='unsplash';
   el('shadeRange').value=settings.shade;
   el('clockToggle').checked=settings.clock;
   el('searchToggle').checked=settings.search;
@@ -183,45 +230,188 @@ function applySettings() {
   el('weatherWidget').hidden=!(settings.weather && settings.weatherPlace);
   if(settings.weather && settings.weatherPlace) renderWeatherFromCache();
   el('colorSourceDefault').value=settings.colorSource||'site';
-  el('wallpaper').style.display=settings.background==='plain'?'none':'block';
-  el('wallpaperCredit').hidden=settings.background==='plain';
+  el('wallpaper').style.display='block';
+  if(background==='colors')useColourWallpaper();
+  else if(!el('wallpaper').style.backgroundImage)el('wallpaper').style.backgroundImage=COLOR_BACKGROUNDS[3];
+  showPalette();
 }
 async function updateSettings(key,value) {
   settings[key]=value; applySettings();
   await chrome.storage.local.set({tabloSettings:settings});
-  if(key==='background' && value==='bing') void loadBingWallpaper();
   if(key==='weather' && value && settings.weatherPlace) void refreshWeather();
 }
-async function loadBingWallpaper() {
-  if(settings.background!=='bing') return;
-  try {
-    const stored=await chrome.storage.local.get('bingWallpaper');
-    const today=new Date().toISOString().slice(0,10);
-    let image=stored.bingWallpaper;
-    if(!image || image.date!==today) {
-      const r=await fetch('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=ru-RU');
-      if(!r.ok) throw Error('Bing unavailable');
-      const data=await r.json();const item=data.images?.[0];
-      if(!item?.url || !item.url.startsWith('/')) throw Error('Unexpected Bing response');
-      image={date:today,url:new URL(item.url,'https://www.bing.com').href,credit:item.copyright||'',creditLink:item.copyrightlink||''};
-      await chrome.storage.local.set({bingWallpaper:image});
+function preloadWallpaper(url) {
+  return new Promise((resolve,reject)=>{
+    const image=new Image();
+    let done=false;
+    const timeout=setTimeout(()=>finish(new Error('Изображение загружается слишком долго')),20000);
+    function finish(error) {
+      if(done)return;
+      done=true;clearTimeout(timeout);
+      image.onload=null;image.onerror=null;
+      if(error)reject(error);else resolve(url);
     }
-    const u=new URL(image.url);
-    if(u.origin!=='https://www.bing.com') throw Error('Invalid image origin');
-    el('wallpaper').style.backgroundImage=`url("${u.href}")`;
-    setWallpaperCredit(image);
-  } catch { const stored=await chrome.storage.local.get('bingWallpaper'); const previous=stored.bingWallpaper; if(previous?.url?.startsWith('https://www.bing.com/')) {el('wallpaper').style.backgroundImage=`url("${previous.url}")`;setWallpaperCredit(previous);} else {el('wallpaperCredit').textContent='Фон Bing временно недоступен';el('wallpaperCredit').removeAttribute('href');} }
+    image.onload=()=>finish();
+    image.onerror=()=>finish(new Error('Не удалось загрузить изображение'));
+    image.src=url;
+    if(image.complete&&image.naturalWidth>0)finish();
+  });
+}
+function displayWallpaper(image) {
+  if(!image || !image.url)return;
+  // Do not remove the previous image until this URL has been preloaded.
+  const safeUrl=image.url.replace(/["\\]/g,'');
+  el('wallpaper').style.backgroundImage='url("'+safeUrl+'")';
+  setWallpaperCredit(image);
+}
+async function loadBingWallpaper() {
+  if(settings.background!=='bing')return;
+  const stored=await chrome.storage.local.get('bingWallpaper');
+  if(settings.background!=='bing')return;
+  const previous=stored.bingWallpaper;
+  // Display the last successful image immediately, regardless of its age.
+  if(previous && previous.url && previous.url.startsWith('https://www.bing.com/'))displayWallpaper(previous);
+  try{
+    const today=new Date().toISOString().slice(0,10);
+    if(previous && previous.date===today)return;
+    const response=await fetch('https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=ru-RU');
+    if(!response.ok)throw Error('Bing недоступен');
+    const item=(await response.json()).images?.[0];
+    if(!item?.url?.startsWith('/'))throw Error('Ответ Bing не содержит изображения');
+    const url=new URL(item.url,'https://www.bing.com');
+    if(url.origin!=='https://www.bing.com')throw Error('Неожиданный адрес изображения');
+    const next={date:today,url:url.href,credit:item.copyright||'',creditLink:item.copyrightlink||'',source:'bing'};
+    if(settings.background!=='bing')return;
+    if(previous && previous.url===next.url){
+      await chrome.storage.local.set({bingWallpaper:next});
+      setWallpaperCredit(next);
+      return;
+    }
+    await preloadWallpaper(next.url);
+    if(settings.background!=='bing')return;
+    displayWallpaper(next);
+    await chrome.storage.local.set({bingWallpaper:next});
+  }catch(error){
+    if(settings.background==='bing' && (!previous||!previous.url)){
+      el('wallpaperCredit').textContent='Фон Bing временно недоступен';
+      el('wallpaperCredit').removeAttribute('href');
+      el('wallpaperCredit').hidden=false;
+    }
+  }
+}
+function addUnsplashUtm(value){
+  try{
+    const url=new URL(value);
+    if(url.protocol!=='https:' || !['unsplash.com','www.unsplash.com'].includes(url.hostname))return '';
+    url.searchParams.set('utm_source','tablo_brave');
+    url.searchParams.set('utm_medium','referral');
+    return url.href;
+  }catch{return '';}
 }
 function setWallpaperCredit(image) {
-  const credit=el('wallpaperCredit');
+  const credit=el('wallpaperCredit'),photographer=el('wallpaperPhotographer');
+  credit.hidden=false;
+  photographer.hidden=true;photographer.removeAttribute('href');
+  if(image.source==='unsplash'){
+    credit.textContent='Фото на Unsplash';
+    const photo=addUnsplashUtm(image.photoLink);
+    if(photo)credit.href=photo;else credit.removeAttribute('href');
+    credit.title='Открыть фотографию на Unsplash';
+    const author=addUnsplashUtm(image.authorLink);
+    if(author){
+      photographer.textContent='Автор: '+(image.author||'Unsplash');
+      photographer.href=author;photographer.hidden=false;
+    }
+    return;
+  }
   credit.textContent=image.credit||'Изображение дня · Bing';
   try {
-    const url=new URL(image.creditLink||'');
+    const url=new URL(image.creditLink||'', 'https://www.bing.com');
     if(url.protocol==='https:')credit.href=url.href;
     else credit.removeAttribute('href');
   }catch{credit.removeAttribute('href');}
-  if(!credit.hasAttribute('href') && image.url?.startsWith('https://www.bing.com/')) credit.href=image.url;
+  if(!credit.hasAttribute('href') && image.url?.startsWith('https://www.bing.com/'))credit.href=image.url;
   credit.title='Открыть изображение Bing';
+}
+function showUnsplashRate() {
+  const node=el('unsplashRemaining');
+  if(!unsplashRate || !Number.isFinite(unsplashRate.remaining)){node.hidden=true;return;}
+  node.hidden=false;
+  node.textContent='Осталось запросов к Unsplash: '+unsplashRate.remaining+(Number.isFinite(unsplashRate.limit)?' из '+unsplashRate.limit:'');
+}
+async function fetchUnsplashPhoto(key) {
+  const response=await fetch('https://api.unsplash.com/photos/random?orientation=landscape&content_filter=high',{
+    headers:{Authorization:'Client-ID '+key, 'Accept-Version':'v1'},
+    credentials:'omit'
+  });
+  const remaining=Number(response.headers.get('x-ratelimit-remaining'));
+  const limit=Number(response.headers.get('x-ratelimit-limit'));
+  if(response.headers.has('x-ratelimit-remaining')){
+    unsplashRate={remaining:Number.isFinite(remaining)?remaining:null,limit:Number.isFinite(limit)?limit:null};
+    showUnsplashRate();
+  }
+  if(response.status===401 || response.status===403)throw Error('Ключ недействителен или лимит запросов исчерпан');
+  if(!response.ok)throw Error('Unsplash вернул HTTP '+response.status);
+  const photo=await response.json();
+  const url=photo.urls?.regular;
+  if(!url || new URL(url).hostname!=='images.unsplash.com')throw Error('Unsplash не вернул фотографию');
+  if(!addUnsplashUtm(photo.links?.html) || !addUnsplashUtm(photo.user?.links?.html))throw Error('Нет данных для авторства фотографии');
+  return {
+    source:'unsplash',url,
+    photoLink:photo.links.html,
+    author:photo.user?.name||'Unsplash',
+    authorLink:photo.user.links.html,
+    date:new Date().toISOString()
+  };
+}
+async function activateUnsplash(key) {
+  const serial=++unsplashRequestSerial;
+  const button=el('unsplashVerifyBtn');
+  button.disabled=true;
+  el('unsplashStatus').textContent='Проверяю ключ и загружаю фотографию…';
+  try {
+    const next=await fetchUnsplashPhoto(key);
+    await preloadWallpaper(next.url);
+    if(serial!==unsplashRequestSerial || (pendingBackground!=='unsplash'&&settings.background!=='unsplash'))return;
+    unsplashKey=key;
+    unsplashWallpaper=next;
+    await chrome.storage.local.set({unsplashAccessKey:key,unsplashWallpaper:next,unsplashRate});
+    settings.background='unsplash';
+    pendingBackground=null;
+    await chrome.storage.local.set({tabloSettings:settings});
+    displayWallpaper(next);
+    applySettings();
+    el('unsplashKeyInput').value='';
+    el('unsplashKeyInput').placeholder='Ключ сохранён';
+    el('unsplashStatus').textContent='Unsplash подключён. Следующее фото — по кнопке.';
+  }catch(error) {
+    if(serial===unsplashRequestSerial)el('unsplashStatus').textContent='Не удалось подключить Unsplash: '+error.message;
+  }finally {
+    if(serial===unsplashRequestSerial)button.disabled=false;
+  }
+}
+function discardPendingBackground(){
+  const wasPending=Boolean(pendingBackground);
+  const hasDraft=Boolean(el('unsplashKeyInput').value);
+  clearTimeout(unsplashInputTimer);
+  if(wasPending||hasDraft)unsplashRequestSerial++;
+  pendingBackground=null;
+  el('unsplashKeyInput').value='';
+  if(wasPending)applySettings();
+}
+function selectBackground(mode){
+  if(mode==='unsplash'){
+    pendingBackground='unsplash';
+    applySettings();
+    if(unsplashKey)void activateUnsplash(unsplashKey);
+    else el('unsplashStatus').textContent='Введи Access Key. Источник изменится только после загрузки фотографии.';
+    return;
+  }
+  pendingBackground=null;unsplashRequestSerial++;
+  settings.background=mode;
+  void chrome.storage.local.set({tabloSettings:settings});
+  applySettings();
+  if(mode==='bing')void loadBingWallpaper();
 }
 function preferDark() { return window.matchMedia('(prefers-color-scheme: dark)').matches; }
 function pickThemeColor(doc) {
@@ -688,6 +878,7 @@ function openContext(id, anchor) {
   if (!node) return;
   contextId = id;
   el('menuOpen').textContent = node.url ? 'Открыть сайт' : 'Открыть папку';
+  el('menuCopy').hidden=!node.url;
   const menu = el('contextMenu');
   menu.hidden = false;
   const rect = anchor.getBoundingClientRect();
@@ -943,8 +1134,16 @@ function initListeners() {
   el('addSiteBtn').addEventListener('click', addSite);
   el('firstSiteBtn').addEventListener('click', addSite);
   el('addFolderBtn').addEventListener('click', addFolder);
-  el('settingsBtn').addEventListener('click',(event)=>{event.stopPropagation();el('settingsPanel').hidden=!el('settingsPanel').hidden;});
-  el('settingsClose').addEventListener('click',()=>{el('settingsPanel').hidden=true;});
+  function hideSettings(){
+    el('settingsPanel').hidden=true;
+    discardPendingBackground();
+  }
+  el('settingsBtn').addEventListener('click',(event)=>{
+    event.stopPropagation();
+    if(el('settingsPanel').hidden)el('settingsPanel').hidden=false;
+    else hideSettings();
+  });
+  el('settingsClose').addEventListener('click',hideSettings);
   el('grantAllSitesBtn').addEventListener('click',()=>{
     // Must run in this direct user gesture, before any async operations.
     const button=el('grantAllSitesBtn');
@@ -986,7 +1185,36 @@ function initListeners() {
     if(validHex(color))el('tileColorInput').value=color;
   });
   el('rootFolderSelect').addEventListener('change',async()=>{const selected=el('rootFolderSelect').value;const [folder]=await chrome.bookmarks.get(selected);if(folder.url)return;rootId=selected;folderPath=[];await chrome.storage.local.set({rootFolderId:selected});await refreshTree();showToast('Папка Табло изменена');});
-  for(const [id,key,prop] of [['tileSizeSelect','tileSize','value'],['displaySelect','display','value'],['backgroundSelect','background','value'],['shadeRange','shade','value'],['clockToggle','clock','checked'],['searchToggle','search','checked']]) {
+  el('backgroundSelect').addEventListener('change',()=>selectBackground(el('backgroundSelect').value));
+  el('backgroundPalette').addEventListener('click',event=>{
+    const button=event.target.closest('[data-palette-index]');
+    if(!button)return;
+    const index=Number(button.dataset.paletteIndex);
+    if(!Number.isInteger(index)||index<0||index>=COLOR_BACKGROUNDS.length)return;
+    void updateSettings('backgroundColor',index);
+  });
+  el('unsplashKeyInput').addEventListener('input',()=>{
+    clearTimeout(unsplashInputTimer);
+    const key=el('unsplashKeyInput').value.trim();
+    if(key.length<16){
+      el('unsplashStatus').textContent='Введи Access Key из приложения Unsplash (не Secret Key).';
+      return;
+    }
+    unsplashInputTimer=setTimeout(()=>{
+      if(pendingBackground==='unsplash'||settings.background==='unsplash')void activateUnsplash(key);
+    },900);
+  });
+  el('unsplashVerifyBtn').addEventListener('click',()=>{
+    clearTimeout(unsplashInputTimer);
+    const key=el('unsplashKeyInput').value.trim()||unsplashKey;
+    if(!key){el('unsplashStatus').textContent='Нужно указать Unsplash Access Key.';return;}
+    void activateUnsplash(key);
+  });
+  el('unsplashRefreshBtn').addEventListener('click',()=>{
+    if(settings.background!=='unsplash'||!unsplashKey)return;
+    void activateUnsplash(unsplashKey);
+  });
+  for(const [id,key,prop] of [['tileSizeSelect','tileSize','value'],['displaySelect','display','value'],['shadeRange','shade','value'],['clockToggle','clock','checked'],['searchToggle','search','checked']]) {
     el(id).addEventListener('change',()=>void updateSettings(key,key==='shade'?Number(el(id)[prop]):el(id)[prop]));
   }
   el('searchForm').addEventListener('submit',async(event)=>{
@@ -1053,19 +1281,24 @@ function initListeners() {
     if (!node) return;
     const action = button.dataset.menuAction;
     if (action === 'open') navigate(id);
+    else if (action === 'copy' && node.url) {
+      void navigator.clipboard.writeText(node.url)
+        .then(()=>showToast('Ссылка скопирована'))
+        .catch(()=>showToast('Не удалось скопировать ссылку'));
+    }
     else if (action === 'edit') openEditor('edit', node.url ? 'site' : 'folder', id);
     else if (action === 'move') openEditor('move', node.url ? 'site' : 'folder', id);
     else if (action === 'delete') void deleteNode(id);
   });
   document.addEventListener('pointerdown', (event) => {
     if (!el('addMenu').hidden && !event.target.closest('#addMenu') && !event.target.closest('.add-tile'))closeAddMenu();
-    if (!el('settingsPanel').hidden && !event.target.closest('#settingsPanel') && !event.target.closest('#settingsBtn')) el('settingsPanel').hidden=true;
+    if (!el('settingsPanel').hidden && !event.target.closest('#settingsPanel') && !event.target.closest('#settingsBtn')) {el('settingsPanel').hidden=true;discardPendingBackground();}
     if (!el('contextMenu').hidden && !event.target.closest('#contextMenu') && !event.target.closest('.tile-more')) closeContext();
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (!el('editorOverlay').hidden) closeEditor();
-    else if (!el('settingsPanel').hidden) el('settingsPanel').hidden=true;
+    else if (!el('settingsPanel').hidden) {el('settingsPanel').hidden=true;discardPendingBackground();}
     else if (!el('addMenu').hidden) closeAddMenu();
     else if (!el('contextMenu').hidden) closeContext();
     else if (!el('folderOverlay').hidden) closeFolder();
@@ -1105,7 +1338,17 @@ async function main() {
     const stored=await chrome.storage.local.get({appearance:{},tabloSettings:{},weatherCache:null});
     weatherCache=stored.weatherCache;
     appearance=stored.appearance||{};settings={...settings,...stored.tabloSettings};
-    applySettings();void loadBingWallpaper();void refreshWeather();
+    if(settings.background==='plain')settings.background='colors';
+    const wallpaperState=await chrome.storage.local.get({unsplashAccessKey:'',unsplashWallpaper:null,unsplashRate:null});
+    unsplashKey=wallpaperState.unsplashAccessKey||'';
+    unsplashWallpaper=wallpaperState.unsplashWallpaper;
+    unsplashRate=wallpaperState.unsplashRate;
+    showUnsplashRate();
+    if(unsplashKey)el('unsplashKeyInput').placeholder='Ключ сохранён';
+    applySettings();
+    if(settings.background==='bing')void loadBingWallpaper();
+    else if(settings.background==='unsplash'&&unsplashWallpaper)displayWallpaper(unsplashWallpaper);
+    void refreshWeather();
     rootId = await ensureRoot(); await refreshTree();
   }
   catch (error) { showToast('Ошибка запуска: ' + error.message); }
