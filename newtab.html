@@ -38,11 +38,19 @@
     </main>
     <footer class="footer"><span class="wallpaper-attribution"><a id="wallpaperCredit" target="_blank" rel="noopener noreferrer"></a><a id="wallpaperPhotographer" target="_blank" rel="noopener noreferrer" hidden></a></span><button type="button" id="settingsBtn" class="settings-trigger" title="Настройки Табло" aria-label="Настройки Табло"></button></footer>
   </div>
-  <aside class="settings-panel" id="settingsPanel" hidden aria-label="Вид новой вкладки">
-    <div class="settings-heading"><strong>Вид новой вкладки</strong><button type="button" id="settingsClose" aria-label="Закрыть"></button></div>
+  <aside class="settings-panel" id="settingsPanel" hidden aria-label="Настройки Табло">
+    <div class="settings-heading"><strong>Настройки Табло</strong><button type="button" id="settingsClose" aria-label="Закрыть"></button></div>
+    <div class="settings-tabs" role="tablist" aria-label="Разделы настроек">
+      <button type="button" class="settings-tab active" id="settingsTabWidgets" data-settings-section="widgets" role="tab" aria-selected="true" aria-controls="settingsWidgets">Виджеты</button>
+      <button type="button" class="settings-tab" id="settingsTabAppearance" data-settings-section="appearance" role="tab" aria-selected="false" aria-controls="settingsAppearance">Внешний вид</button>
+      <button type="button" class="settings-tab" id="settingsTabManagement" data-settings-section="management" role="tab" aria-selected="false" aria-controls="settingsManagement">Управление</button>
+    </div>
+    <div class="settings-body">
+      <section id="settingsWidgets" class="settings-section" role="tabpanel" aria-labelledby="settingsTabWidgets">
+        <h3 class="settings-section-title">Виджеты</h3>
     <label class="setting"><span>Часы и дата</span><input id="clockToggle" type="checkbox" checked /></label>
     <label class="setting"><span>Погода</span><input id="weatherToggle" type="checkbox" /></label>
-    <div class="weather-settings">
+    <div class="weather-settings" id="weatherSettings" hidden>
       <label for="weatherCityInput" class="weather-city-label">Населённый пункт</label>
       <div class="weather-city-row"><input id="weatherCityInput" type="text" placeholder="Например, Москва" autocomplete="off" /><button id="weatherFindBtn" type="button" aria-label="Найти населённый пункт"></button></div>
       <select id="weatherPlaceSelect" aria-label="Результаты поиска города" hidden></select>
@@ -50,6 +58,9 @@
       <div id="weatherStatus" class="weather-status" role="status">Обновление не чаще раза в час · Open-Meteo</div>
     </div>
     <label class="setting"><span>Поисковая строка</span><input id="searchToggle" type="checkbox" checked /></label>
+      </section>
+      <section id="settingsAppearance" class="settings-section" role="tabpanel" aria-labelledby="settingsTabAppearance" hidden>
+        <h3 class="settings-section-title">Внешний вид</h3>
     <label class="setting"><span>Размер плиток</span><select id="tileSizeSelect"><option value="small">Маленький</option><option value="normal">Средний</option><option value="large">Большой</option></select></label>
     <label class="setting"><span>Вид сайтов</span><select id="displaySelect"><option value="both">Иконка и название</option><option value="icon">Только иконка</option><option value="title">Только название</option></select></label>
     <label class="setting"><span>Фон</span><select id="backgroundSelect"><option value="bing">Bing: изображение дня</option><option value="unsplash">Unsplash</option><option value="colors">Цвета</option></select></label>
@@ -66,6 +77,9 @@
       <p class="settings-note" id="unsplashRemaining" hidden></p>
     </div>
     <label class="setting"><span>Затемнение фона</span><input id="shadeRange" type="range" min="0" max="80" step="5" /></label>
+      </section>
+      <section id="settingsManagement" class="settings-section" role="tabpanel" aria-labelledby="settingsTabManagement" hidden>
+        <h3 class="settings-section-title">Управление</h3>
     <label class="setting setting-folder"><span>Папка закладок Табло</span><select id="rootFolderSelect" aria-label="Папка для Табло"></select></label>
     <label class="setting"><span>Цвет новых карточек</span><select id="colorSourceDefault"><option value="site">С сайта</option><option value="generated">Из иконки</option></select></label>
     <div class="setting-all-sites">
@@ -74,6 +88,8 @@
     </div>
     <button type="button" class="btn btn-secondary" id="refreshCardDataBtn">Обновить иконки и цвета карточек</button>
     <div class="settings-note">Выбери существующую папку закладок для Табло. Переключение не перемещает и не удаляет закладки.</div>
+      </section>
+    </div>
   </aside>
   <div id="folderOverlay" class="overlay folder-overlay" hidden>
     <section id="folderPanel" class="folder-panel" role="dialog" aria-modal="true" aria-labelledby="folderTitle">
