@@ -272,8 +272,10 @@ function effectiveMetadataFor(url) {
 }
 async function fillFromKnownMetadata(url) {
   const generation=editorGeneration;
-  const stillCurrent=()=>editing?.type==='site' && generation===editorGeneration &&
-    normaliseUrl(el('urlInput').value.trim())===url;
+  const stillCurrent=()=>{
+    if(editing?.type!=='site' || generation!==editorGeneration)return false;
+    try{return normaliseUrl(el('urlInput').value.trim())===url;}catch{return false;}
+  };
   if(!stillCurrent())return;
   const found=effectiveMetadataFor(url);
   if(found){
@@ -915,8 +917,11 @@ function initListeners() {
   });
   el('fetchMetaBtn').addEventListener('click',async()=>{
     const btn=el('fetchMetaBtn');btn.disabled=true;
+    const generation=editorGeneration;
+    const url=normaliseUrl(el('urlInput').value);
     try {
-      const result=await fetchSiteMetadata(normaliseUrl(el('urlInput').value));
+      const result=await fetchSiteMetadata(url);
+      if(generation!==editorGeneration || !editing || normaliseUrl(el('urlInput').value)!==url)return;
       if(result.title)el('titleInput').value=result.title;
       const chosen=el('colorSourceInput').value==='generated' ? result.generatedColor : result.themeColor;
       if(validHex(chosen||result.color))el('tileColorInput').value=chosen||result.color;
