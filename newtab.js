@@ -905,6 +905,27 @@ function initListeners() {
   el('addFolderBtn').addEventListener('click', addFolder);
   el('settingsBtn').addEventListener('click',(event)=>{event.stopPropagation();el('settingsPanel').hidden=!el('settingsPanel').hidden;});
   el('settingsClose').addEventListener('click',()=>{el('settingsPanel').hidden=true;});
+  el('grantAllSitesBtn').addEventListener('click',()=>{
+    // Must run in this direct user gesture, before any async operations.
+    const button=el('grantAllSitesBtn');
+    const status=el('allSitesStatus');
+    button.disabled=true;
+    chrome.permissions.request({origins:['http://*/*','https://*/*']}).then(granted=>{
+      if(granted){
+        status.textContent='Доступ разрешён. При загрузке метаданных дополнительных запросов быть не должно.';
+        button.textContent='Доступ ко всем сайтам предоставлен';
+      } else {
+        status.textContent='Разрешение не предоставлено. Можно продолжить подтверждать каждый сайт отдельно.';
+      }
+    }).catch(error=>{
+      status.textContent='Не удалось запросить разрешение: '+(error.message||String(error));
+    }).finally(()=>{button.disabled=false;});
+  });
+  chrome.permissions.contains({origins:['http://*/*','https://*/*']}).then(granted=>{
+    if(!granted)return;
+    el('grantAllSitesBtn').textContent='Доступ ко всем сайтам предоставлен';
+    el('allSitesStatus').textContent='Дополнительные подтверждения для HTTP(S)-сайтов не требуются.';
+  }).catch(()=>{});
   el('refreshCardDataBtn').addEventListener('click',()=>void refreshAllCardData());
   el('weatherToggle').addEventListener('change',()=>{void updateSettings('weather',el('weatherToggle').checked);});
   el('weatherFindBtn').addEventListener('click',()=>void searchWeatherPlaces());
