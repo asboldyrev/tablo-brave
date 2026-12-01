@@ -273,7 +273,7 @@ function effectiveMetadataFor(url) {
 async function fillFromKnownMetadata(url) {
   const generation=editorGeneration;
   const stillCurrent=()=>editing?.type==='site' && generation===editorGeneration &&
-    el('urlInput').value.trim()===url;
+    normaliseUrl(el('urlInput').value.trim())===url;
   if(!stillCurrent())return;
   const found=effectiveMetadataFor(url);
   if(found){
@@ -955,7 +955,7 @@ function initListeners() {
     }
     updateEditorIconPreview();
     if(!raw)return;
-    try{void fillFromKnownMetadata(raw);}catch{}
+    try{void fillFromKnownMetadata(normaliseUrl(raw));}catch{}
   });
   el('contextMenu').addEventListener('click', (event) => {
     const button = event.target.closest('[data-menu-action]');
