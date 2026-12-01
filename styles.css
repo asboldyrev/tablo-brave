@@ -516,3 +516,14 @@ body.search-off:not(.clock-off) .hero {left:50%;transform:translateX(-50%);}
 .hero { padding-top:12px; padding-bottom:18px; }
 body.clock-off:not(.search-off) .hero { padding-top:18px; padding-bottom:18px; }
 body.clock-off .hero .search-form { margin-top:0; }
+/* v0.6.4 — readable text-only tiles, independent of miniature previews. */
+.tile.is-site > .tile-main .site-visual.mode-title .site-label {
+  font-size: 19px;
+  line-height: 1.22;
+  font-weight: 600;
+  -webkit-line-clamp: 3;
+}
+body[data-size="small"] .tile.is-site > .tile-main .site-visual.mode-title .site-label { font-size: 16px; }
+body[data-size="large"] .tile.is-site > .tile-main .site-visual.mode-title .site-label { font-size: 23px; }
+.icon-preview-controls {display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end;}
+.remove-icon-btn {font-size:12px;padding:8px 11px;white-space:nowrap;}
