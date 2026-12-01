@@ -167,6 +167,25 @@ let unsplashRate=null;
 let unsplashWallpaper=null;
 let unsplashRequestSerial=0;
 let unsplashInputTimer=null;
+const SETTINGS_SECTION_IDS={widgets:'settingsWidgets',appearance:'settingsAppearance',management:'settingsManagement'};
+let selectedSettingsSection='widgets';
+function showSettingsSection(section,{persist=false,focus=false}={}){
+  if(!Object.prototype.hasOwnProperty.call(SETTINGS_SECTION_IDS,section))section='widgets';
+  const changed=selectedSettingsSection!==section;
+  selectedSettingsSection=section;
+  for(const [key,panelId] of Object.entries(SETTINGS_SECTION_IDS)){
+    const active=key===section;
+    el(panelId).hidden=!active;
+    const tab=document.querySelector('[data-settings-section="'+key+'"]');
+    tab.classList.toggle('active',active);
+    tab.setAttribute('aria-selected',String(active));
+    tab.tabIndex=active?0:-1;
+    if(active && focus)tab.focus();
+  }
+  if(changed)el('settingsBody').scrollTop=0;
+  if(persist)void chrome.storage.local.set({tabloSettingsSection:section}).catch(()=>{});
+}
+
 const defaultColor = '#ffffff';
 function validHex(value) { return /^#[0-9a-f]{6}$/i.test(value || ''); }
 function contrastText(hex) {
@@ -226,6 +245,7 @@ function applySettings() {
   el('clockToggle').checked=settings.clock;
   el('searchToggle').checked=settings.search;
   el('weatherToggle').checked=Boolean(settings.weather);
+  el('weatherSettings').hidden=!Boolean(settings.weather);
   el('weatherCityInput').value=settings.weatherPlace?.name||'';
   el('weatherWidget').hidden=!(settings.weather && settings.weatherPlace);
   if(settings.weather && settings.weatherPlace) renderWeatherFromCache();
@@ -1144,6 +1164,23 @@ function initListeners() {
     else hideSettings();
   });
   el('settingsClose').addEventListener('click',hideSettings);
+  el('settingsTabs').addEventListener('click',(event)=>{
+    const button=event.target.closest('[data-settings-section]');
+    if(!button)return;
+    showSettingsSection(button.dataset.settingsSection,{persist:true});
+  });
+  el('settingsTabs').addEventListener('keydown',(event)=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    const keys=Object.keys(SETTINGS_SECTION_IDS);
+    const current=keys.indexOf(selectedSettingsSection);
+    let next=current;
+    if(event.key==='ArrowRight')next=(current+1)%keys.length;
+    else if(event.key==='ArrowLeft')next=(current-1+keys.length)%keys.length;
+    else if(event.key==='Home')next=0;
+    else if(event.key==='End')next=keys.length-1;
+    event.preventDefault();
+    showSettingsSection(keys[next],{persist:true,focus:true});
+  });
   el('grantAllSitesBtn').addEventListener('click',()=>{
     // Must run in this direct user gesture, before any async operations.
     const button=el('grantAllSitesBtn');
@@ -1335,7 +1372,8 @@ async function main() {
     return;
   }
   try {
-    const stored=await chrome.storage.local.get({appearance:{},tabloSettings:{},weatherCache:null});
+    const stored=await chrome.storage.local.get({appearance:{},tabloSettings:{},weatherCache:null,tabloSettingsSection:'widgets'});
+    showSettingsSection(stored.tabloSettingsSection);
     weatherCache=stored.weatherCache;
     appearance=stored.appearance||{};settings={...settings,...stored.tabloSettings};
     if(settings.background==='plain')settings.background='colors';
