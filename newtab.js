@@ -314,23 +314,44 @@ function parseColor(input) {
   if (match) return '#'+match.slice(1,4).map(n=>Math.min(255,Number(n)).toString(16).padStart(2,'0')).join('');
   return null;
 }
+// Read the actual favicon bytes: a visible <img src=...> is not necessarily
+// readable by canvas (cross-origin images taint it).  Try advertised icons,
+// then the conventional /favicon.ico; persist data URLs for local analysis.
 async function loadSiteIcon(url,doc) {
-  const icon=doc.querySelector('link[rel~="apple-touch-icon"]')||doc.querySelector('link[rel="icon"]')||doc.querySelector('link[rel="shortcut icon"]');
-  const origin=new URL(url).origin;
-  const href=new URL(icon?.getAttribute('href')||'/favicon.ico',url);
-  if (!['http:','https:'].includes(href.protocol)) return {};
-  // Only fetch images from an origin we have explicitly obtained permission for.
-  if(href.origin!==origin) return {iconUrl:href.href};
-  try {
-    const response=await fetch(href.href,{credentials:'omit',signal:AbortSignal.timeout(6500)});
-    if(!response.ok) return {iconUrl:href.href};
-    const blob=await response.blob();
-    if(blob.size>70000 || !/^image\/(png|jpeg|webp|gif|svg\+xml|x-icon|vnd\.microsoft\.icon)$/.test(blob.type)) return {iconUrl:href.href};
-    const iconData=await new Promise((resolve,reject)=>{
-      const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);
-    });
-    return {iconData,iconUrl:href.href};
-  } catch { return {iconUrl:href.href}; }
+  const page=new URL(url);
+  const links=[...doc.querySelectorAll('link[rel]')].filter(link=>{
+    const tokens=(link.getAttribute('rel')||'').toLowerCase().split(/\s+/);
+    return tokens.includes('icon') || tokens.includes('apple-touch-icon');
+  });
+  const candidates=[...links.map(link=>link.getAttribute('href')).filter(Boolean),'/favicon.ico'];
+  let fallback=null;
+  for(const candidate of [...new Set(candidates)]){
+    let target;
+    try{target=new URL(candidate,page);}catch{continue;}
+    if(!['http:','https:'].includes(target.protocol))continue;
+    fallback||=target.href;
+    // We may already have broad site access; don't initiate another prompt
+    // for a third-party CDN favicon, but attempt it when already authorized.
+    if(target.origin!==page.origin){
+      const pattern=`${target.protocol}//${target.hostname}/*`;
+      if(!await chrome.permissions.contains({origins:[pattern]}))continue;
+    }
+    try{
+      const response=await fetch(target.href,{credentials:'omit',signal:AbortSignal.timeout(6500)});
+      if(!response.ok)continue;
+      const blob=await response.blob();
+      if(blob.size===0 || blob.size>180000)continue;
+      const type=(blob.type||'').split(';')[0].toLowerCase();
+      const recognizable=/^image\/(png|jpeg|webp|gif|svg\+xml|x-icon|vnd\.microsoft\.icon|avif)$/.test(type)
+        || /\.(ico|png|svg|jpe?g|webp|gif)(?:$|[?#])/i.test(target.href);
+      if(!recognizable)continue;
+      const iconData=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(blob);
+      });
+      return {iconData,iconUrl:target.href};
+    }catch{/* Try the next icon candidate. */}
+  }
+  return fallback?{iconUrl:fallback}:{};
 }
 // A palette-based colour extractor: ignore transparency, near-white/black and
 // neutral pixels, quantize remaining pixels, then favour saturated prominent colours.
@@ -355,8 +376,19 @@ async function colorFromIcon(iconData) {
       buckets.set(key,old);
     }
     const best=[...buckets.values()].sort((a,b)=>b.weight-a.weight)[0];
-    if(!best)return null;
-    return '#'+['r','g','b'].map(k=>Math.round(best[k]/best.weight).toString(16).padStart(2,'0')).join('');
+    if(best)return '#'+['r','g','b'].map(k=>Math.round(best[k]/best.weight).toString(16).padStart(2,'0')).join('');
+    // Some brand icons are monochrome. Avoid discarding every pixel:
+    // derive a legible neutral shade instead of silently returning white.
+    let rSum=0,gSum=0,bSum=0,n=0;
+    for(let i=0;i<pixels.length;i+=4){
+      if(pixels[i+3]<120)continue;
+      rSum+=pixels[i];gSum+=pixels[i+1];bSum+=pixels[i+2];n++;
+    }
+    if(!n)return null;
+    let rgb=[rSum/n,gSum/n,bSum/n];
+    if(rgb.every(v=>v>235))rgb=[205,205,214];
+    if(rgb.every(v=>v<40))rgb=[68,68,76];
+    return '#'+rgb.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
   } catch {return null;}
 }
 async function fetchSiteMetadata(url) {
@@ -394,7 +426,9 @@ async function refreshAllCardData() {
       const data=await fetchSiteMetadata(node.url);
       const old=appearance[node.id]||{};
       const source=old.colorSource||settings.colorSource||'site';
-      const color=source==='generated'?data.generatedColor:data.themeColor;
+      const color=source==='generated'
+        ? (data.generatedColor||data.themeColor)
+        : (data.themeColor||data.generatedColor);
       appearance[node.id]={...old,iconData:data.iconData||old.iconData,iconUrl:data.iconUrl||old.iconUrl,
         themeColor:data.themeColor,generatedColor:data.generatedColor,
         ...(validHex(color)?{color}:{})};
@@ -942,7 +976,12 @@ function initListeners() {
     editingMeta.iconDisabled=!Boolean(editingMeta.iconDisabled);
     updateEditorIconPreview();
   });
-  el('colorSourceInput').addEventListener('change',()=>{const c=editingMeta[el('colorSourceInput').value==='generated'?'generatedColor':'themeColor'];if(validHex(c))el('tileColorInput').value=c;});
+  el('colorSourceInput').addEventListener('change',()=>{
+    const preferred=el('colorSourceInput').value==='generated'?'generatedColor':'themeColor';
+    const fallback=preferred==='generatedColor'?'themeColor':'generatedColor';
+    const color=editingMeta[preferred]||editingMeta[fallback];
+    if(validHex(color))el('tileColorInput').value=color;
+  });
   el('rootFolderSelect').addEventListener('change',async()=>{const selected=el('rootFolderSelect').value;const [folder]=await chrome.bookmarks.get(selected);if(folder.url)return;rootId=selected;folderPath=[];await chrome.storage.local.set({rootFolderId:selected});await refreshTree();showToast('Папка Табло изменена');});
   for(const [id,key,prop] of [['tileSizeSelect','tileSize','value'],['displaySelect','display','value'],['backgroundSelect','background','value'],['shadeRange','shade','value'],['clockToggle','clock','checked'],['searchToggle','search','checked']]) {
     el(id).addEventListener('change',()=>void updateSettings(key,key==='shade'?Number(el(id)[prop]):el(id)[prop]));
@@ -961,11 +1000,13 @@ function initListeners() {
       const result=await fetchSiteMetadata(url);
       if(generation!==editorGeneration || !editing || normaliseUrl(el('urlInput').value)!==url)return;
       if(result.title)el('titleInput').value=result.title;
-      const chosen=el('colorSourceInput').value==='generated' ? result.generatedColor : result.themeColor;
-      if(validHex(chosen||result.color))el('tileColorInput').value=chosen||result.color;
+      const chosen=el('colorSourceInput').value==='generated'
+        ? (result.generatedColor||result.themeColor)
+        : (result.themeColor||result.generatedColor);
+      if(validHex(chosen))el('tileColorInput').value=chosen;
       editingMeta={...editingMeta,iconData:result.iconData,iconUrl:result.iconUrl,themeColor:result.themeColor,generatedColor:result.generatedColor,remoteFetchedFor:url};
       updateEditorIconPreview();
-      showToast('Данные сайта получены');
+      showToast(validHex(chosen)?'Иконка и цвет получены':'Иконка получена, но цвет определить не удалось');
     } catch(error){showToast('Не удалось загрузить данные: '+error.message);}
     finally {btn.disabled=false;}
   });
