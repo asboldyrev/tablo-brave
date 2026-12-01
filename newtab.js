@@ -267,6 +267,7 @@ function displayWallpaper(image) {
 async function loadBingWallpaper() {
   if(settings.background!=='bing')return;
   const stored=await chrome.storage.local.get('bingWallpaper');
+  if(settings.background!=='bing')return;
   const previous=stored.bingWallpaper;
   // Display the last successful image immediately, regardless of its age.
   if(previous && previous.url && previous.url.startsWith('https://www.bing.com/'))displayWallpaper(previous);
@@ -1295,7 +1296,7 @@ function initListeners() {
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     if (!el('editorOverlay').hidden) closeEditor();
-    else if (!el('settingsPanel').hidden) el('settingsPanel').hidden=true;
+    else if (!el('settingsPanel').hidden) {el('settingsPanel').hidden=true;discardPendingBackground();}
     else if (!el('addMenu').hidden) closeAddMenu();
     else if (!el('contextMenu').hidden) closeContext();
     else if (!el('folderOverlay').hidden) closeFolder();
