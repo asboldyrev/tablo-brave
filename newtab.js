@@ -391,11 +391,13 @@ async function activateUnsplash(key) {
   }
 }
 function discardPendingBackground(){
-  if(!pendingBackground)return;
+  const wasPending=Boolean(pendingBackground);
+  const hasDraft=Boolean(el('unsplashKeyInput').value);
+  clearTimeout(unsplashInputTimer);
+  if(wasPending||hasDraft)unsplashRequestSerial++;
   pendingBackground=null;
-  unsplashRequestSerial++;clearTimeout(unsplashInputTimer);
   el('unsplashKeyInput').value='';
-  applySettings();
+  if(wasPending)applySettings();
 }
 function selectBackground(mode){
   if(mode==='unsplash'){
