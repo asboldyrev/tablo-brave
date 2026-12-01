@@ -40,12 +40,12 @@
   </div>
   <aside class="settings-panel" id="settingsPanel" hidden aria-label="Настройки Табло">
     <div class="settings-heading"><strong>Настройки Табло</strong><button type="button" id="settingsClose" aria-label="Закрыть"></button></div>
-    <div class="settings-tabs" role="tablist" aria-label="Разделы настроек">
+    <div class="settings-tabs" id="settingsTabs" role="tablist" aria-label="Разделы настроек">
       <button type="button" class="settings-tab active" id="settingsTabWidgets" data-settings-section="widgets" role="tab" aria-selected="true" aria-controls="settingsWidgets">Виджеты</button>
       <button type="button" class="settings-tab" id="settingsTabAppearance" data-settings-section="appearance" role="tab" aria-selected="false" aria-controls="settingsAppearance">Внешний вид</button>
       <button type="button" class="settings-tab" id="settingsTabManagement" data-settings-section="management" role="tab" aria-selected="false" aria-controls="settingsManagement">Управление</button>
     </div>
-    <div class="settings-body">
+    <div class="settings-body" id="settingsBody">
       <section id="settingsWidgets" class="settings-section" role="tabpanel" aria-labelledby="settingsTabWidgets">
         <h3 class="settings-section-title">Виджеты</h3>
     <label class="setting"><span>Часы и дата</span><input id="clockToggle" type="checkbox" checked /></label>
