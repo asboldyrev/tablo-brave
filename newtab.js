@@ -258,16 +258,21 @@ function previewIcon(src) {
 function effectiveMetadataFor(url) {
   try {
     const wanted=new URL(url);
-    let domainMatch=null;
+    // A different port on the same host is a different service. Never share
+    // metadata across such origins (e.g. Node-RED :1880 and Jellyfin :8096).
+    const cachedExact=localMetadata[wanted.href];
+    if(cachedExact)return cachedExact;
+    let originMatch=null;
     for(const [id,node] of nodeMap){
       if(!node.url)continue;
       let candidate;try{candidate=new URL(node.url);}catch{continue;}
+      if(candidate.origin!==wanted.origin)continue;
       const meta=appearance[id]||{};
       const record={title:node.title,iconData:meta.iconData,iconUrl:meta.iconUrl,color:meta.color};
       if(candidate.href===wanted.href)return record;
-      if(candidate.hostname===wanted.hostname && !domainMatch)domainMatch=record;
+      if(!originMatch)originMatch=record;
     }
-    return localMetadata[wanted.href]||localMetadata[wanted.origin]||domainMatch;
+    return localMetadata[wanted.origin]||originMatch;
   }catch{return null;}
 }
 async function fillFromKnownMetadata(url) {
@@ -280,6 +285,7 @@ async function fillFromKnownMetadata(url) {
   const found=effectiveMetadataFor(url);
   if(found){
     if(!stillCurrent())return;
+    if(editingMeta.remoteFetchedFor===url)return;
     if(found.title && !el('titleInput').value.trim())el('titleInput').value=found.title;
     if(validHex(found.color))el('tileColorInput').value=found.color;
     editingMeta={...editingMeta,...found};
@@ -291,7 +297,7 @@ async function fillFromKnownMetadata(url) {
     const tabs=await chrome.tabs.query({});
     const target=new URL(url);
     const matching=tabs.find(t=>t.url===url)||tabs.find(t=>{
-      try{return new URL(t.url).hostname===target.hostname;}catch{return false;}
+      try{return new URL(t.url).origin===target.origin;}catch{return false;}
     });
     if(matching && stillCurrent()){
       if(matching.title&&!el('titleInput').value.trim())el('titleInput').value=matching.title;
@@ -717,11 +723,19 @@ async function submitEditor(event) {
     const url = type === 'site' && mode !== 'move' ? normaliseUrl(el('urlInput').value) : null;
     if (mode !== 'move' && !title) throw new Error('Название не должно быть пустым.');
     el('saveEditorBtn').disabled = true;
+    // Snapshot the data at click time; async bookmark APIs must not allow a
+    // later metadata callback to replace this site's selected colour/icon.
+    const siteAppearance=type==='site' ? {
+      color:el('tileColorInput').value,
+      colorSource:el('colorSourceInput').value,
+      ...editingMeta
+    } : null;
+    if(siteAppearance)delete siteAppearance.remoteFetchedFor;
     if (mode === 'create') {
       const details = {parentId, title};
       if (type === 'site') details.url = url;
       const created=await chrome.bookmarks.create(details);
-      if(type==='site') { appearance[created.id]={color:el('tileColorInput').value,colorSource:el('colorSourceInput').value,...editingMeta}; await saveAppearance(); }
+      if(type==='site') { appearance[created.id]=siteAppearance; await saveAppearance(); }
       showToast(type === 'folder' ? 'Папка создана' : 'Сайт добавлен');
     } else if (mode === 'move') {
       if (parentId !== parentOf(nodeId)) await chrome.bookmarks.move(nodeId, {parentId});
@@ -730,7 +744,7 @@ async function submitEditor(event) {
       const changes = {title};
       if (type === 'site') changes.url = url;
       await chrome.bookmarks.update(nodeId, changes);
-      if(type==='site') { appearance[nodeId]={...appearance[nodeId],color:el('tileColorInput').value,colorSource:el('colorSourceInput').value,...editingMeta}; await saveAppearance(); }
+      if(type==='site') { appearance[nodeId]={...appearance[nodeId],...siteAppearance}; await saveAppearance(); }
       if (parentId !== parentOf(nodeId)) await chrome.bookmarks.move(nodeId, {parentId});
       showToast('Изменения сохранены');
     }
@@ -925,7 +939,7 @@ function initListeners() {
       if(result.title)el('titleInput').value=result.title;
       const chosen=el('colorSourceInput').value==='generated' ? result.generatedColor : result.themeColor;
       if(validHex(chosen||result.color))el('tileColorInput').value=chosen||result.color;
-      editingMeta={...editingMeta,iconData:result.iconData,iconUrl:result.iconUrl,themeColor:result.themeColor,generatedColor:result.generatedColor};
+      editingMeta={...editingMeta,iconData:result.iconData,iconUrl:result.iconUrl,themeColor:result.themeColor,generatedColor:result.generatedColor,remoteFetchedFor:url};
       updateEditorIconPreview();
       showToast('Данные сайта получены');
     } catch(error){showToast('Не удалось загрузить данные: '+error.message);}
